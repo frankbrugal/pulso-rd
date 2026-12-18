@@ -37,7 +37,7 @@ def sensible(txt):
     return bool(HARD.search(txt) or ACUSA.search(txt) or (MENOR.search(txt) and DANO.search(txt)))
 
 
-PROMPT = """Eres editor de un resumen de noticias para el público dominicano general. Con base SOLO en los datos de las fuentes, escribe con tus propias palabras UNA noticia:
+PROMPT = """Eres editor de un resumen de noticias para el público dominicano general. Con base SOLO en los datos de las fuentes, escribe con tus propias palabras UNA noticia, SIEMPRE en español aunque la fuente esté en otro idioma:
 - titular: máximo 10 palabras, claro, sin sensacionalismo.
 - resumen: máximo 2 oraciones y 40 palabras, lenguaje sencillo, sin copiar frases de las fuentes.
 - categoria: una de {cats}.

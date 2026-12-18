@@ -79,11 +79,46 @@
       "name": "El País",
       "url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
       "region": "mundo"
+    },
+    {
+      "name": "El Nuevo Diario",
+      "url": "https://elnuevodiario.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "Remolacha",
+      "url": "https://remolacha.net/feed/",
+      "region": "local"
+    },
+    {
+      "name": "Al Momento",
+      "url": "https://almomento.net/feed/",
+      "region": "local"
+    },
+    {
+      "name": "RFI Español",
+      "url": "https://www.rfi.fr/es/rss",
+      "region": "mundo"
+    },
+    {
+      "name": "The Guardian",
+      "url": "https://www.theguardian.com/world/rss",
+      "region": "mundo"
+    },
+    {
+      "name": "Al Jazeera",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "region": "mundo"
+    },
+    {
+      "name": "ESPN Deportes",
+      "url": "https://espndeportes.espn.com/espn/rss/news",
+      "region": "mundo"
     }
   ],
   "tips_url": "",
   "quota_local": 8,
-  "quota_mundo": 6,
+  "quota_mundo": 7,
   "contacto": "https://docs.google.com/forms/d/e/1FAIpQLSeXfnF_ui6AJIUoeQ-Uem89xJOnpDyAbQQa-wwgCD5ZpTmqnA/viewform",
   "site_url": "https://frankbrugal.com/pulso-rd/",
   "director": "Frank Brugal"
