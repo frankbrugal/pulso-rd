@@ -12,8 +12,10 @@ SKIP = os.path.join(ROOT, "data", "skipped.json")
 OUT = os.path.join(ROOT, "docs")
 API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 DR = dt.timezone(dt.timedelta(hours=-4))  # hora de República Dominicana (sin horario de verano)
+UA = "Mozilla/5.0 (compatible; PulsoRD/1.0; +noticias automaticas)"
 DRY = os.getenv("DRY") == "1"  # solo para pruebas locales sin clave
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
+FALLBACK = "claude-sonnet-5-5"
 TG_TOKEN, TG_CHAT = os.getenv("TELEGRAM_TOKEN", ""), os.getenv("TELEGRAM_CHAT", "")
 CATS = ["Nacional", "Economía", "Mundo", "Deportes", "Tecnología", "Salud"]
 ICON = {"Nacional": "🇩🇴", "Economía": "📈", "Mundo": "🌎", "Deportes": "⚽", "Tecnología": "💻", "Salud": "🩺"}
@@ -23,6 +25,8 @@ GRAD = {"Nacional": "#0b3d91,#1c6dd0", "Economía": "#0f766e,#14b8a6", "Mundo": 
 # 1) Siempre bloqueado: sexual, suicidio.
 HARD = re.compile(r"\b(violaci[oó]n|violad[oa]|abuso sexual|agresi[oó]n sexual|acoso sexual|incesto|pederast\w*|"
                   r"pornograf\w*|suicid\w*|se quit[oó] la vida|ahorcad[oa]|feminicidio|estupro)\b", re.I)
+HARD_EN = re.compile(r"\b(rape[sd]?|raping|sexual(ly)? (assault|abuse)\w*|child (abuse|porn)\w*|molest\w*|suicide|killed (him|her)self|took (his|her) own life)\b", re.I)
+ACUSA_EN = re.compile(r"\b(arrested|arrests?|detained|charged with|indicted|convicted|sentenced|jailed|imprisoned|suspects?|accused of)\b", re.I)
 # 2) Personas acusadas/detenidas: no se publica (riesgo de nombres y presunción de inocencia).
 ACUSA = re.compile(r"\b(detenid[oa]s?|detienen|detuvieron|arrestad[oa]s?|arrestan|arrest[oó]|apresad[oa]s?|apresan|"
                    r"capturad[oa]s?|capturan|imputad[oa]s?|acusad[oa]s?|sometid[oa]s? a la justicia|condenad[oa]s?|"
@@ -34,7 +38,7 @@ DANO = re.compile(r"\b(muert\w*|muere\w*|falleci\w*|asesin\w*|herid\w*|accident\
 
 
 def sensible(txt):
-    return bool(HARD.search(txt) or ACUSA.search(txt) or (MENOR.search(txt) and DANO.search(txt)))
+    return bool(HARD.search(txt) or ACUSA.search(txt) or HARD_EN.search(txt) or ACUSA_EN.search(txt) or (MENOR.search(txt) and DANO.search(txt)))
 
 
 PROMPT = """Eres editor de un resumen de noticias para el público dominicano general. Con base SOLO en los datos de las fuentes, escribe con tus propias palabras UNA noticia, SIEMPRE en español aunque la fuente esté en otro idioma:
@@ -72,6 +76,7 @@ def strip_tags(s):
 
 
 def ask_claude(group):
+    global MODEL
     """Devuelve ('ok', dict) | ('skip', None) si el contenido no se publica | ('err', None) si falló la API."""
     if not API_KEY:
         if DRY:
@@ -84,6 +89,10 @@ def ask_claude(group):
         try:
             r = requests.post("https://api.anthropic.com/v1/messages", json=body, timeout=60,
                               headers={"x-api-key": API_KEY, "anthropic-version": "2023-06-01"})
+            if r.status_code in (400, 404) and "model" in r.text.lower() and body["model"] != FALLBACK:
+                print("modelo no disponible, probando", FALLBACK, file=sys.stderr)
+                body["model"] = MODEL = FALLBACK
+                continue
             r.raise_for_status()
             m = re.search(r"\{.*\}", r.json()["content"][0]["text"], re.S)
             d = json.loads(m.group(0))
@@ -104,11 +113,13 @@ def fetch_candidates(seen):
     out = []
     for f in CFG["feeds"]:
         try:
-            p = feedparser.parse(f["url"], agent="PulsoRD/1.0")
+            resp = requests.get(f["url"], timeout=20, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/xml, text/xml, */*"})
+            resp.raise_for_status()
+            p = feedparser.parse(resp.content)
             n = 0
             for e in p.entries[: CFG["per_feed"]]:
                 link = e.get("link")
-                if not link:
+                if not link or not link.startswith(("http://", "https://")):
                     continue
                 h = hashlib.sha1(link.encode()).hexdigest()[:16]
                 if h in seen:
@@ -188,12 +199,12 @@ def render(items):
         btns = "".join(f'<a class="src" href="{html.escape(l["link"])}" target="_blank" rel="noopener nofollow">'
                        f'{html.escape(l["src"])} →</a>' for l in it["links"])
         cards.append(f"""<article class="{'hero' if i == 0 else ''}" data-cat="{html.escape(cat)}">
-<div class="cover" style="background:linear-gradient(135deg,{GRAD.get(cat, GRAD['Nacional'])})"><span class="ico">{ICON.get(cat, '📰')}</span><span class="chip">{html.escape(cat)}</span></div>
+<div class="cover" style="background:linear-gradient(135deg,{GRAD.get(cat, GRAD['Nacional'])})"><span class="ico">{ICON.get(cat, '📰')}</span><span class="chip">{html.escape(cat)}{(' · ' + str(len(it['links'])) + ' medios') if len(it['links']) > 1 else ''}</span></div>
 <div class="body"><time datetime="{iso}"></time>
-<h2>{html.escape(it['titular'])}</h2>
+<h2><a href="{html.escape(it['links'][0]['link'])}" target="_blank" rel="noopener nofollow">{html.escape(it['titular'])}</a></h2>
 <p>{html.escape(it['resumen'])}</p>
 <div class="srcs"><span>Fuentes:</span>{btns}</div>
-<button class="wa" data-t="{html.escape(it['titular'], quote=True)}">Compartir por WhatsApp</button></div>
+<button class="wa" data-t="{html.escape(it['titular'], quote=True)}">Compartir</button></div>
 </article>""")
     chips = "".join(f'<button data-f="{c}">{ICON[c]} {c}</button>' for c in CATS)
     contacto = CFG.get("contacto", "")
@@ -232,6 +243,7 @@ article{{background:var(--card);border-radius:16px;overflow:hidden;margin:14px 0
 article.hero .cover{{height:150px}}.ico{{font-size:44px}}article.hero .ico{{font-size:70px}}
 .chip{{background:#0004;padding:4px 12px;border-radius:12px;font-weight:700;font-size:14px}}
 .body{{padding:12px 16px 16px}}time{{font-size:14px;color:var(--mu)}}
+h2 a{{color:inherit;text-decoration:none}}h2 a:active{{color:var(--ac)}}article{{animation:in .5s ease both}}@keyframes in{{from{{opacity:0;transform:translateY(8px)}}to{{opacity:1;transform:none}}}}#up{{position:fixed;right:14px;bottom:18px;width:44px;height:44px;border-radius:50%;border:0;background:#0b3d91;color:#fff;font-size:20px;box-shadow:0 2px 8px #0005;display:none;z-index:9}}.wa:active,.src:active{{transform:scale(.97)}}
 h2{{font-size:23px;line-height:1.22;margin:4px 0 8px}}article.hero h2{{font-size:27px}}
 p{{margin:0 0 12px;color:var(--tx);opacity:.88}}
 .srcs{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px;color:var(--mu);margin-bottom:12px}}
@@ -241,6 +253,7 @@ footer{{text-align:center;color:var(--mu);font-size:14px;padding:20px 16px 50px}
 </style></head><body>
 <header><div class="logo">RD</div><h1>{html.escape(CFG['name'])}</h1><p>{html.escape(CFG['tagline'])}</p><div class="fecha" id="f"></div></header>
 <nav><button data-f="" class="on">Todo</button>{chips}</nav>
+<button id="up" aria-label="Subir">↑</button>
 <main>{''.join(cards) if cards else '<p>Sin noticias aún.</p>'}</main>
 <footer>Resúmenes redactados con apoyo de inteligencia artificial y filtros automáticos; cada noticia enlaza a los medios originales, a quienes pertenece el crédito. {rect}{tips}<br>Dirección: {html.escape(CFG.get('director', ''))} · Actualizado: <span id="u"></span></footer>
 <script>
@@ -252,7 +265,8 @@ document.querySelectorAll('nav button').forEach(function(b){{b.onclick=function(
 document.querySelectorAll('nav button').forEach(function(x){{x.classList.remove('on')}});b.classList.add('on');
 document.querySelectorAll('article').forEach(function(a){{a.style.display=(!b.dataset.f||a.dataset.cat===b.dataset.f)?'':'none'}})}}}});
 document.querySelectorAll('.wa').forEach(function(b){{b.onclick=function(){{
-window.open('https://wa.me/?text='+encodeURIComponent(b.dataset.t+' — '+location.href.split('#')[0]),'_blank')}}}});
+var u=location.href.split('#')[0];if(navigator.share){{navigator.share({{title:b.dataset.t,url:u}}).catch(function(){{}})}}else{{window.open('https://wa.me/?text='+encodeURIComponent(b.dataset.t+' — '+u),'_blank')}}}}}});
+var up=document.getElementById('up');window.addEventListener('scroll',function(){{up.style.display=scrollY>600?'block':'none'}});up.onclick=function(){{scrollTo({{top:0,behavior:'smooth'}})}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>"""
     os.makedirs(OUT, exist_ok=True)
@@ -303,9 +317,11 @@ def main():
     groups.sort(key=lambda g: (-len(g["m"]), -max(m["ts"] for m in g["m"])))
 
     fresh, errs, tried = [], 0, 0
-    quota = {"local": CFG.get("quota_local", 8), "mundo": CFG.get("quota_mundo", 6)}
+    boot = len(items) < 15  # primera corrida: llenar la página de una vez
+    quota = {"local": CFG.get("quota_local", 8) * (2 if boot else 1), "mundo": CFG.get("quota_mundo", 6) * (2 if boot else 1)}
+    limit = CFG["new_per_run"] + (12 if boot else 0)
     for g in groups:
-        if len(fresh) >= CFG["new_per_run"]:
+        if len(fresh) >= limit:
             break
         reg = "local" if any(x["reg"] == "local" for x in g["m"]) else "mundo"
         if quota[reg] <= 0:

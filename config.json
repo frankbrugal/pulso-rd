@@ -106,11 +106,6 @@
       "region": "mundo"
     },
     {
-      "name": "Al Jazeera",
-      "url": "https://www.aljazeera.com/xml/rss/all.xml",
-      "region": "mundo"
-    },
-    {
       "name": "ESPN Deportes",
       "url": "https://espndeportes.espn.com/espn/rss/news",
       "region": "mundo"
