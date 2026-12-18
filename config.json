@@ -1,0 +1,90 @@
+{
+  "name": "Pulso RD",
+  "tagline": "Lo importante, en 20 segundos.",
+  "max_items_site": 30,
+  "new_per_run": 14,
+  "per_feed": 8,
+  "feeds": [
+    {
+      "name": "Diario Libre",
+      "url": "https://www.diariolibre.com/rss/portada.xml",
+      "region": "local"
+    },
+    {
+      "name": "El Dinero",
+      "url": "https://eldinero.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "N Digital",
+      "url": "https://n.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "BBC Mundo",
+      "url": "https://feeds.bbci.co.uk/mundo/rss.xml",
+      "region": "mundo"
+    },
+    {
+      "name": "DW Español",
+      "url": "https://rss.dw.com/xml/rss-sp-all",
+      "region": "mundo"
+    },
+    {
+      "name": "Acento",
+      "url": "https://acento.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "Hoy",
+      "url": "https://hoy.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "El Día",
+      "url": "https://eldia.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "CDN",
+      "url": "https://cdn.com.do/feed/",
+      "region": "local"
+    },
+    {
+      "name": "CNN Español",
+      "url": "https://cnnespanol.cnn.com/feed/",
+      "region": "mundo"
+    },
+    {
+      "name": "France 24",
+      "url": "https://www.france24.com/es/rss",
+      "region": "mundo"
+    },
+    {
+      "name": "Euronews",
+      "url": "https://es.euronews.com/rss?format=mrss",
+      "region": "mundo"
+    },
+    {
+      "name": "Noticias ONU",
+      "url": "https://news.un.org/feed/subscribe/es/news/all/rss.xml",
+      "region": "mundo"
+    },
+    {
+      "name": "Infobae",
+      "url": "https://www.infobae.com/arc/outboundfeeds/rss/",
+      "region": "mundo"
+    },
+    {
+      "name": "El País",
+      "url": "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
+      "region": "mundo"
+    }
+  ],
+  "tips_url": "",
+  "quota_local": 8,
+  "quota_mundo": 6,
+  "contacto": "",
+  "site_url": "",
+  "director": "Frank Brugal"
+}
