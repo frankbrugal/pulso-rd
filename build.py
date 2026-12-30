@@ -43,10 +43,12 @@ def sensible(txt):
 
 PROMPT = """Eres editor de un resumen de noticias para el público dominicano general. Con base SOLO en los datos de las fuentes, escribe con tus propias palabras UNA noticia, SIEMPRE en español aunque la fuente esté en otro idioma:
 - titular: máximo 10 palabras, claro, sin sensacionalismo.
-- resumen: máximo 2 oraciones y 40 palabras, lenguaje sencillo, sin copiar frases de las fuentes.
+- resumen: de 2 a 3 oraciones y máximo 70 palabras, lenguaje sencillo, sin copiar frases de las fuentes. Responde qué pasó, a quién afecta y cuándo, solo con datos de las fuentes.
+- contexto: 1 oración con un antecedente o dato de fondo ESTABLE y verificable que ayude a entender la noticia (por ejemplo qué es una institución o un término). Si no estás seguro al 100%, deja "" (vacío). No agregues hechos nuevos sobre el suceso.
+- pregunta: 1 pregunta corta, neutral y abierta para pensar con criterio sobre el tema (sin sesgo ni tono partidista, sin dar la respuesta).
 - categoria: una de {cats}.
-Reglas estrictas: incluye solo hechos que aparezcan en las fuentes; si las fuentes parecen hablar de hechos distintos, responde {{"omitir": true}}; si se contradicen, di "según [medio]" o omite el dato; sin opinión ni adjetivos de juicio; NO escribas nombres de personas investigadas, detenidas o acusadas de un delito; si es opinión, crimen, farándula sin valor informativo o no se entiende, responde {{"omitir": true}}.
-Responde SOLO con JSON: {{"titular": "...", "resumen": "...", "categoria": "..."}}
+Reglas estrictas: incluye solo hechos que aparezcan en las fuentes; si las fuentes parecen hablar de hechos distintos, responde {{"omitir": true}}; si se contradicen, di "según [medio]" o omite el dato; sin opinión ni adjetivos de juicio; NO escribas nombres de personas investigadas, detenidas o acusadas de un delito; si es opinión, crimen, política partidista, farándula, religión, o no se entiende, responde {{"omitir": true}}.
+Responde SOLO con JSON: {{"titular": "...", "resumen": "...", "contexto": "...", "pregunta": "...", "categoria": "..."}}
 
 FUENTES:
 {blocks}"""
@@ -80,10 +82,10 @@ def ask_claude(group):
     """Devuelve ('ok', dict) | ('skip', None) si el contenido no se publica | ('err', None) si falló la API."""
     if not API_KEY:
         if DRY:
-            return "ok", {"titular": group[0]["title"][:90], "resumen": "(prueba)", "categoria": "Nacional"}
+            return "ok", {"titular": group[0]["title"][:90], "resumen": "(prueba)", "contexto": "", "pregunta": "¿Qué opinas?", "categoria": "Nacional"}
         return "err", None
     blocks = "\n\n".join(f"[{c['src']}] Título: {c['title']}\nExtracto: {c['extract'][:500]}" for c in group)
-    body = {"model": MODEL, "max_tokens": 350,
+    body = {"model": MODEL, "max_tokens": 700,
             "messages": [{"role": "user", "content": PROMPT.format(cats=", ".join(CATS), blocks=blocks)}]}
     for attempt in range(3):
         try:
@@ -100,7 +102,7 @@ def ask_claude(group):
                 return "skip", None
             if d.get("categoria") not in CATS:
                 d["categoria"] = "Nacional"
-            if sensible(d.get("titular", "") + " " + d.get("resumen", "")):
+            if sensible(" ".join(str(d.get(k, "")) for k in ("titular", "resumen", "contexto", "pregunta"))):
                 return "skip", None
             return "ok", d
         except Exception as e:
@@ -201,8 +203,9 @@ def render(items):
         cards.append(f"""<article class="{'hero' if i == 0 else ''}" data-cat="{html.escape(cat)}">
 <div class="cover" style="background:linear-gradient(135deg,{GRAD.get(cat, GRAD['Nacional'])})"><span class="ico">{ICON.get(cat, '📰')}</span><span class="chip">{html.escape(cat)}{(' · ' + str(len(it['links'])) + ' medios') if len(it['links']) > 1 else ''}</span></div>
 <div class="body"><time datetime="{iso}"></time>
-<h2><a href="{html.escape(it['links'][0]['link'])}" target="_blank" rel="noopener nofollow">{html.escape(it['titular'])}</a></h2>
+<h2><a href="n/{it['id']}.html">{html.escape(it['titular'])}</a></h2>
 <p>{html.escape(it['resumen'])}</p>
+{('<p class="q">💭 ' + html.escape(it['pregunta']) + '</p>') if it.get('pregunta') else ''}
 <div class="srcs"><span>Fuentes:</span>{btns}</div>
 <button class="wa" data-t="{html.escape(it['titular'], quote=True)}">Compartir</button></div>
 </article>""")
@@ -248,14 +251,14 @@ h2{{font-size:23px;line-height:1.22;margin:4px 0 8px}}article.hero h2{{font-size
 p{{margin:0 0 12px;color:var(--tx);opacity:.88}}
 .srcs{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px;color:var(--mu);margin-bottom:12px}}
 .src{{font-weight:700;color:var(--ac);text-decoration:none;background:var(--chip);padding:5px 12px;border-radius:14px}}
-.wa{{width:100%;border:0;background:#1fa855;color:#fff;font:700 16px system-ui;padding:11px;border-radius:12px}}
+.q{{font-weight:600;color:var(--ac);opacity:1}}.wa{{width:100%;border:0;background:#1fa855;color:#fff;font:700 16px system-ui;padding:11px;border-radius:12px}}
 footer{{text-align:center;color:var(--mu);font-size:14px;padding:20px 16px 50px}}footer a{{color:var(--ac)}}
 </style></head><body>
 <header><div class="logo">RD</div><h1>{html.escape(CFG['name'])}</h1><p>{html.escape(CFG['tagline'])}</p><div class="fecha" id="f"></div></header>
 <nav><button data-f="" class="on">Todo</button>{chips}</nav>
 <button id="up" aria-label="Subir">↑</button>
 <main>{''.join(cards) if cards else '<p>Sin noticias aún.</p>'}</main>
-<footer>Resúmenes redactados con apoyo de inteligencia artificial y filtros automáticos; cada noticia enlaza a los medios originales, a quienes pertenece el crédito. {rect}{tips}<br>Dirección: {html.escape(CFG.get('director', ''))} · Actualizado: <span id="u"></span></footer>
+<footer>Resúmenes redactados con apoyo de inteligencia artificial y filtros automáticos; cada noticia enlaza a los medios originales, a quienes pertenece el crédito. {rect}{tips}<br>Dirección: {html.escape(CFG.get('director', ''))} · <a href="acerca.html">Quiénes somos</a> · Actualizado: <span id="u"></span></footer>
 <script>
 function ago(d){{var s=(Date.now()-new Date(d))/1000;if(s<3600)return'hace '+Math.max(1,Math.round(s/60))+' min';if(s<86400)return'hace '+Math.round(s/3600)+' h';return'hace '+Math.round(s/86400)+' d'}}
 document.querySelectorAll('time').forEach(function(t){{t.textContent=ago(t.dateTime)}});
@@ -271,6 +274,63 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>"""
     os.makedirs(OUT, exist_ok=True)
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(page)
+
+
+def render_site(archive):
+    """Páginas propias por noticia (indexables), mapa del sitio, robots, 'Quiénes somos' y datos estructurados."""
+    base = (CFG.get("site_url") or "").rstrip("/")
+    nd = os.path.join(OUT, "n")
+    os.makedirs(nd, exist_ok=True)
+    name, director = html.escape(CFG["name"]), html.escape(CFG.get("director", ""))
+    contacto = CFG.get("contacto", "")
+    rect = (f'<a href="{html.escape(contacto)}" rel="noopener">Solicitar una rectificación</a>' if contacto.startswith("http") else "")
+    css = ("body{margin:0;font:19px/1.55 Georgia,serif;background:#f6f7fb;color:#111}main{max-width:680px;margin:0 auto;padding:18px}"
+           "header a{color:#0b3d91;font:700 15px system-ui;text-decoration:none}h1{font:800 30px/1.2 system-ui;margin:10px 0}"
+           ".meta{font:14px system-ui;color:#5b6573}.q{font:700 19px system-ui;color:#0b3d91;border-left:4px solid #ffcc00;padding-left:12px}"
+           ".src a{display:inline-block;margin:4px 6px 4px 0;padding:6px 12px;border-radius:14px;background:#e8ecf5;color:#0b3d91;font:700 15px system-ui;text-decoration:none}"
+           "footer{font:14px system-ui;color:#5b6573;padding:24px 18px;text-align:center}footer a{color:#0b3d91}")
+    def shell(title, desc, canon, body, jsonld=""):
+        return (f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">'
+                f'{("<link rel=canonical href=" + chr(34) + canon + chr(34) + ">") if canon else ""}'
+                f'<meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}">'
+                f'<meta property="og:locale" content="es_DO"><style>{css}</style>{jsonld}</head><body><main><header><a href="{base or ".."}/">← {name}</a></header>{body}</main>'
+                f'<footer>{name} · Dirección: {director} · <a href="{base}/acerca.html">Quiénes somos</a> · {rect}</footer></body></html>')
+    urls = [base + "/", base + "/acerca.html"]
+    for it in archive:
+        iso = dt.datetime.fromtimestamp(it["ts"], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        url = f"{base}/n/{it['id']}.html"
+        srcs = "".join(f'<a href="{html.escape(l["link"])}" target="_blank" rel="noopener nofollow">{html.escape(l["src"])} →</a>' for l in it["links"])
+        ctx = f'<h2 style="font:700 18px system-ui">Contexto</h2><p>{html.escape(it["contexto"])}</p>' if it.get("contexto") else ""
+        q = f'<p class="q">Para pensar: {html.escape(it["pregunta"])}</p>' if it.get("pregunta") else ""
+        body = (f'<p class="meta">{html.escape(it["categoria"])} · <time datetime="{iso}">{iso[:10]}</time></p><h1>{html.escape(it["titular"])}</h1>'
+                f'<p>{html.escape(it["resumen"])}</p>{ctx}{q}<p class="src"><span class="meta">Fuentes originales:</span><br>{srcs}</p>')
+        ld = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": it["titular"][:110], "description": it["resumen"],
+              "datePublished": iso, "dateModified": iso, "inLanguage": "es-DO", "articleSection": it["categoria"],
+              "mainEntityOfPage": url, "author": {"@type": "Organization", "name": CFG["name"]},
+              "publisher": {"@type": "Organization", "name": CFG["name"], "url": base + "/"},
+              "isBasedOn": [l["link"] for l in it["links"]]}
+        page = shell(f'{it["titular"]} · {CFG["name"]}', it["resumen"][:155], url, body,
+                     '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False) + "</script>")
+        open(os.path.join(nd, it["id"] + ".html"), "w", encoding="utf-8").write(page)
+        urls.append((url, iso[:10]))
+    acerca = (f'<h1>Quiénes somos</h1><p><b>{name}</b> es un resumen diario de noticias dominicanas e internacionales, redactado con apoyo de '
+              f'inteligencia artificial y revisado con filtros automáticos. Cada noticia lleva un resumen propio, un dato de contexto y una pregunta '
+              f'para pensar con criterio, y enlaza siempre a los medios originales, a quienes pertenece el crédito.</p>'
+              f'<p><b>Dirección:</b> {director}.</p><p><b>Qué no publicamos:</b> política partidista, farándula, religión, nombres de personas acusadas, '
+              f'ni contenido sobre menores o hechos sensibles.</p><p><b>Rectificaciones:</b> {rect or "disponible en el pie de página"}. Se atienden en 24 horas.</p>')
+    open(os.path.join(OUT, "acerca.html"), "w", encoding="utf-8").write(
+        shell(f"Quiénes somos · {CFG['name']}", f"Qué es {CFG['name']}, quién lo dirige y cómo trabaja.", base + "/acerca.html", acerca))
+    if base:
+        sm = ['<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for u in urls:
+            if isinstance(u, str):
+                sm.append(f"<url><loc>{u}</loc></url>")
+            else:
+                sm.append(f"<url><loc>{u[0]}</loc><lastmod>{u[1]}</lastmod></url>")
+        sm.append("</urlset>")
+        open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8").write("".join(sm))
+        open(os.path.join(OUT, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n")
 
 
 def main():
@@ -338,16 +398,27 @@ def main():
             skipped |= {x["h"] for x in g["m"]}
             continue
         quota[reg] -= 1
-        fresh.append({"hs": [x["h"] for x in g["m"]], "toks": sorted(g["t"]), "ts": max(x["ts"] for x in m),
+        fresh.append({"id": g["m"][0]["h"], "contexto": (r.get("contexto") or "").strip(), "pregunta": (r.get("pregunta") or "").strip(),
+                      "hs": [x["h"] for x in g["m"]], "toks": sorted(g["t"]), "ts": max(x["ts"] for x in m),
                       "titular": r["titular"].strip(), "resumen": r.get("resumen", "").strip(),
                       "categoria": r["categoria"],
                       "links": [{"src": x["src"], "link": x["link"]} for x in m]})
 
-    items = sorted(fresh + items, key=lambda x: x["ts"], reverse=True)[: CFG["max_items_site"]]
+    for it in items:
+        it.setdefault("id", (it.get("hs") or [hashlib.sha1(it["titular"].encode()).hexdigest()[:16]])[0])
+    allitems = sorted(fresh + items, key=lambda x: x["ts"], reverse=True)
+    items = allitems[: CFG["max_items_site"]]
+    ARCH = os.path.join(ROOT, "data", "archive.json")
+    arch = {a["id"]: a for a in (json.load(open(ARCH, encoding="utf-8")) if os.path.exists(ARCH) else [])}
+    for a in allitems:
+        arch[a["id"]] = a
+    archive = sorted(arch.values(), key=lambda x: x["ts"], reverse=True)[:3000]
+    json.dump(archive, open(ARCH, "w", encoding="utf-8"), ensure_ascii=False)
     json.dump(items, open(DATA, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(sorted(skipped)[-3000:], open(SKIP, "w"))
     open(os.path.join(ROOT, "data", "heartbeat.txt"), "w").write(dt.date.today().strftime("%G-W%V"))
     render(items)
+    render_site(archive)
     hoy = dt.datetime.now(DR)
     marca = os.path.join(ROOT, "data", "card_date.txt")
     ya = open(marca).read().strip() if os.path.exists(marca) else ""
